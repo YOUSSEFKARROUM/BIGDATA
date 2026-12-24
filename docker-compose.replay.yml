@@ -1,0 +1,23 @@
+# Fait travailler les deux jobs Spark sur le replay au lieu du direct :
+#   docker compose -f docker-compose.yml -f docker-compose.replay.yml up -d --no-deps spark-clean spark-detect
+# Topics, base et checkpoints séparés : les données réelles ne sont ni modifiées ni mélangées.
+# Pendant ce temps, le direct continue d'arriver dans Kafka ; relancer ensuite les jobs sans ce
+# fichier, ils rattrapent leur retard.
+
+x-replay: &replay
+  RAW_TOPIC: replay.raw
+  STATIC_TOPIC: replay.static
+  CLEAN_TOPIC: replay.clean
+  DB_NAME: darkfleet_replay
+  CHECKPOINT_DIR: /opt/checkpoints/replay/clean_enrich
+  REGISTRY_CHECKPOINT_DIR: /opt/checkpoints/replay/vessel_registry
+  GAPS_CHECKPOINT_DIR: /opt/checkpoints/replay/gaps
+  ENCOUNTERS_CHECKPOINT_DIR: /opt/checkpoints/replay/encounters
+  ANOMALIES_CHECKPOINT_DIR: /opt/checkpoints/replay/anomalies
+  PROGRESS_LOG: "1"
+
+services:
+  spark-clean:
+    environment: *replay
+  spark-detect:
+    environment: *replay

@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: darkfleet
+    folder: Dark Fleet
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 10          # sous Windows, un redémarrage de Grafana peut rester nécessaire
+    options:
+      path: /var/lib/grafana/dashboards

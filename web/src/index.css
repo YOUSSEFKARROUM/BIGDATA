@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource-variable/source-serif-4/wght-italic.css";
+
+/* Carte marine : eau pâle, terres sable, magenta réservé aux mises en garde. */
+@theme {
+  --color-water: #dceaf0;
+  --color-land: #efe3c2;
+  --color-paper: #fcfbf7;
+  --color-ink: #16303f;
+  --color-ink-soft: #4f6570;
+  --color-rule: #ddd6c4;
+  --color-vessel: #1f5f8b;
+  --color-caution: #a3195b;
+  --color-late: #8a5a00;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-chart: "Source Serif 4 Variable", Georgia, serif;
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-vessel);
+    outline-offset: 2px;
+  }
+}
+
+/* MapLibre impose sa police aux repères : ils gardent celle de la page. */
+div.maplibregl-map {
+  font: inherit;
+}
+
+/* Étiquette d'un navire au survol. */
+.vessel-popup .maplibregl-popup-content {
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.375rem;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font: 400 0.8125rem/1.35 var(--font-sans);
+  box-shadow: none;
+  pointer-events: none;
+}
+.vessel-popup strong {
+  display: block;
+  font-weight: 500;
+}
+.vessel-popup .maplibregl-popup-tip {
+  border-top-color: var(--color-ink);
+  border-bottom-color: var(--color-ink);
+}
+.vessel-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--color-ink); }
+.vessel-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--color-ink); }
+
+::selection {
+  background: var(--color-caution);
+  color: var(--color-paper);
+}

@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: TimescaleDB
+    uid: timescaledb
+    type: grafana-postgresql-datasource
+    url: timescaledb:5432
+    user: grafana                      # compte en lecture seule
+    isDefault: true
+    editable: false
+    jsonData:
+      database: darkfleet
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: true
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD

@@ -1,0 +1,301 @@
+{
+  "uid": "darkfleet-live",
+  "title": "Dark Fleet : supervision temps réel",
+  "tags": ["darkfleet"],
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "schemaVersion": 41,
+  "editable": false,
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Navires actifs (15 min)",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(DISTINCT mmsi) AS navires FROM positions WHERE ts > now() - interval '15 minutes'" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "none", "graphMode": "none" }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Positions reçues (dernière minute)",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS positions FROM positions WHERE ts > now() - interval '1 minute'" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "none", "graphMode": "none" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Latence de bout en bout (p95, 5 min)",
+      "description": "Délai entre l'observation AIS et l'écriture en base par Spark.",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM processed_ts - ts)) AS latence FROM positions WHERE processed_ts > now() - interval '5 minutes'" }],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 1,
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null }, { "color": "orange", "value": 30 }, { "color": "red", "value": 60 } ] } } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Messages rejetés par le nettoyage (1 h)",
+      "description": "Part des messages lus dans Kafka écartés par les règles de qualité (hors doublons).",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT 100.0 * sum(bad_mmsi + bad_position + out_of_zone + bad_time) / nullif(sum(received), 0) AS rejet FROM etl_quality WHERE ts > now() - interval '1 hour'" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 2 } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "none", "graphMode": "none" }
+    },
+    {
+      "id": 5, "type": "geomap", "title": "Navires : dernière position connue (30 min). Rouge : identité changée",
+      "gridPos": { "x": 0, "y": 4, "w": 16, "h": 18 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT mmsi, ship_name AS nom, category AS categorie, flag AS pavillon, coalesce(identity_changes, 0) AS changements_identite, source, round(sog::numeric, 1) AS vitesse_noeuds, round(cog::numeric) AS route, nearest_port AS port_proche, round(dist_port_nm::numeric, 1) AS distance_port_nm, lat, lon, ts AS derniere_position FROM vessels_last_enriched" }],
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "#2563EB", "value": null }, { "color": "#DC2626", "value": 1 } ] } } },
+      "options": {
+        "view": { "id": "coords", "lat": 59.95, "lon": 26.4, "zoom": 7 },
+        "controls": { "showZoom": true, "mouseWheelZoom": true, "showAttribution": true },
+        "basemap": { "type": "osm-standard", "name": "OpenStreetMap", "config": {} },
+        "layers": [{
+          "type": "markers", "name": "Navires", "tooltip": true,
+          "location": { "mode": "coords", "latitude": "lat", "longitude": "lon" },
+          "config": { "showLegend": false, "style": {
+            "size": { "fixed": 6 }, "color": { "field": "changements_identite", "fixed": "#2563EB" }, "opacity": 0.85,
+            "symbol": { "mode": "fixed", "fixed": "img/icons/marker/circle.svg" } } }
+        }],
+        "tooltip": { "mode": "details" }
+      }
+    },
+    {
+      "id": 6, "type": "barchart", "title": "Pavillons (navires distincts sur la période)",
+      "gridPos": { "x": 16, "y": 4, "w": 8, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT flag AS pavillon, count(DISTINCT mmsi) AS navires FROM positions WHERE $__timeFilter(ts) GROUP BY flag ORDER BY navires DESC LIMIT 10" }],
+      "options": { "orientation": "horizontal", "showValue": "auto", "legend": { "showLegend": false } }
+    },
+    {
+      "id": 7, "type": "table", "title": "Ports les plus proches (positions sur la période)",
+      "gridPos": { "x": 16, "y": 13, "w": 8, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT nearest_port AS port, count(DISTINCT mmsi) AS navires, round(avg(dist_port_nm)::numeric, 1) AS distance_moyenne_nm FROM positions WHERE $__timeFilter(ts) GROUP BY nearest_port ORDER BY navires DESC" }]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Positions par minute et par source",
+      "gridPos": { "x": 0, "y": 22, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT time_bucket('1 minute', ts) AS time, source AS metric, count(*) AS value FROM positions WHERE $__timeFilter(ts) GROUP BY 1, 2 ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 } } }
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Contrôle qualité par micro-lot Spark",
+      "description": "Messages écartés par règle, et doublons, pour chaque micro-lot.",
+      "gridPos": { "x": 12, "y": 22, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT ts AS time, bad_mmsi AS \"MMSI invalide\", bad_position AS \"position invalide\", out_of_zone AS \"hors zone\", bad_time AS \"horodatage invalide\", duplicates AS doublons, sog_unavailable AS \"vitesse indisponible\", heading_unavailable AS \"cap indisponible\" FROM etl_quality WHERE $__timeFilter(ts) ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" }, "fillOpacity": 70 } } }
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Latence de bout en bout par minute",
+      "gridPos": { "x": 0, "y": 30, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT time_bucket('1 minute', processed_ts) AS time, percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM processed_ts - ts)) AS \"médiane\", percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM processed_ts - ts)) AS p95 FROM positions WHERE $__timeFilter(processed_ts) GROUP BY 1 ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Durée de traitement des micro-lots",
+      "gridPos": { "x": 12, "y": 30, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT ts AS time, duration_ms AS \"durée (ms)\", received AS \"messages lus\" FROM etl_quality WHERE $__timeFilter(ts) ORDER BY 1" }]
+    },
+    {
+      "id": 12, "type": "barchart", "title": "Navires présents par catégorie (30 min)",
+      "gridPos": { "x": 0, "y": 38, "w": 8, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT category AS categorie, count(*) AS navires FROM vessels_last_enriched GROUP BY category ORDER BY navires DESC" }],
+      "options": { "orientation": "horizontal", "showValue": "auto", "legend": { "showLegend": false } }
+    },
+    {
+      "id": 13, "type": "stat", "title": "Navires sans fiche statique (30 min)",
+      "description": "Navires présents depuis plus de 15 min (une fiche est diffusée toutes les 6 min) qui n'ont jamais envoyé leur nom ni leur type : un indicateur de dissimulation.",
+      "gridPos": { "x": 8, "y": 38, "w": 4, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS navires FROM vessels_last p LEFT JOIN vessels v USING (mmsi) WHERE v.mmsi IS NULL AND (SELECT min(q.ts) FROM positions q WHERE q.mmsi = p.mmsi AND q.ts > now() - interval '2 hours') < now() - interval '15 minutes'" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] } } }
+    },
+    {
+      "id": 14, "type": "table", "title": "Changements d'identité récents (même MMSI, autre nom, type, indicatif ou IMO)",
+      "gridPos": { "x": 12, "y": 38, "w": 12, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT c.ts AS heure, c.mmsi, c.field AS champ, c.old_value AS ancienne_valeur, c.new_value AS nouvelle_valeur, v.identity_changes AS changements_total, c.source FROM vessel_identity_changes c JOIN vessels v USING (mmsi) WHERE $__timeFilter(c.ts) ORDER BY c.ts DESC LIMIT 50" }]
+    },
+    {
+      "id": 15, "type": "stat", "title": "Coupures suspectes (période)",
+      "description": "Navire en route, loin d'un port et du bord de la zone, silencieux plus de 15 min alors que ses voisins sont entendus.",
+      "gridPos": { "x": 0, "y": 47, "w": 4, "h": 5 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) FILTER (WHERE verdict = 'suspecte') AS suspectes, count(*) FILTER (WHERE verdict = 'suspecte' AND status = 'en_cours') AS en_cours FROM gaps WHERE $__timeFilter(start_ts)" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } } }
+    },
+    {
+      "id": 16, "type": "piechart", "title": "Coupures par verdict",
+      "description": "panne_reception : beaucoup de navires proches se taisent ensemble (station ou flux tombé). couverture_inconnue : personne n'est entendu autour, on ne conclut pas.",
+      "gridPos": { "x": 0, "y": 52, "w": 4, "h": 7 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT verdict, count(*) AS coupures FROM gaps WHERE $__timeFilter(start_ts) GROUP BY verdict" }],
+      "options": { "reduceOptions": { "values": true, "calcs": ["lastNotNull"], "fields": "/coupures/" }, "pieType": "donut",
+        "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "id": 17, "type": "geomap", "title": "Où les balises se coupent (dernière position avant le silence)",
+      "gridPos": { "x": 4, "y": 47, "w": 9, "h": 12 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT mmsi, ship_name AS nom, verdict, status AS statut, round((coalesce(duration_s, extract(epoch FROM now() - start_ts)) / 60)::numeric) AS minutes, CASE verdict WHEN 'suspecte' THEN 2 WHEN 'couverture_inconnue' THEN 1 WHEN 'silence_a_l_arret' THEN 1 ELSE 0 END AS niveau, start_lat AS lat, start_lon AS lon FROM gaps WHERE $__timeFilter(start_ts)" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [
+        { "color": "#64748B", "value": null }, { "color": "#F59E0B", "value": 1 }, { "color": "#DC2626", "value": 2 } ] } } },
+      "options": {
+        "view": { "id": "coords", "lat": 59.95, "lon": 26.4, "zoom": 7 },
+        "basemap": { "type": "osm-standard", "name": "OpenStreetMap" },
+        "layers": [{ "type": "markers", "name": "Coupures", "location": { "mode": "coords", "latitude": "lat", "longitude": "lon" },
+          "config": { "showLegend": false, "style": { "size": { "fixed": 10 }, "color": { "field": "niveau", "fixed": "#DC2626" },
+            "opacity": 0.9, "symbol": { "mode": "fixed", "fixed": "img/icons/marker/triangle.svg" } } }, "tooltip": true }],
+        "tooltip": { "mode": "details" }, "controls": { "showZoom": true, "mouseWheelZoom": true }
+      }
+    },
+    {
+      "id": 18, "type": "table", "title": "Coupures de balise (suspectes en premier)",
+      "gridPos": { "x": 13, "y": 47, "w": 11, "h": 12 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT start_ts AS debut, mmsi, ship_name AS nom, verdict, CASE WHEN status = 'en_cours' AND now() - start_ts > interval '6 hours' THEN 'sans_retour' ELSE status END AS statut, round((coalesce(duration_s, extract(epoch FROM least(now() - start_ts, interval '6 hours'))) / 60)::numeric) AS minutes, round(distance_nm::numeric, 1) AS distance_nm, round(implied_speed_kn::numeric, 1) AS vitesse_implicite, neighbors_heard AS voisins_entendus, simultaneous AS simultanees, start_port AS port_proche FROM gaps WHERE $__timeFilter(start_ts) ORDER BY verdict = 'suspecte' DESC, start_ts DESC LIMIT 100" }],
+      "fieldConfig": { "defaults": {}, "overrides": [{ "matcher": { "id": "byName", "options": "verdict" },
+        "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-text" } },
+          { "id": "mappings", "value": [{ "type": "value", "options": {
+            "suspecte": { "color": "red", "index": 0 }, "couverture_inconnue": { "color": "orange", "index": 1 },
+            "panne_reception": { "color": "text", "index": 2 }, "silence_a_l_arret": { "color": "orange", "index": 3 } } }] }] }] }
+    },
+    {
+      "id": 19, "type": "stat", "title": "Transbordements suspects (période)",
+      "description": "Deux navires immobiles bord à bord (moins de 300 m), en mer, hors remorqueurs et pilotes, pendant au moins 30 min, ou pendant moins longtemps si l'un des deux coupe ensuite sa balise (transbordement sombre).",
+      "gridPos": { "x": 0, "y": 59, "w": 4, "h": 6 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) FILTER (WHERE verdict = 'transbordement_suspect') AS suspects, count(*) FILTER (WHERE verdict = 'transbordement_sombre') AS sombres FROM encounters WHERE $__timeFilter(start_ts)" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } } }
+    },
+    {
+      "id": 20, "type": "piechart", "title": "Rencontres par verdict",
+      "gridPos": { "x": 0, "y": 65, "w": 4, "h": 7 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT verdict, count(*) AS rencontres FROM encounters WHERE $__timeFilter(start_ts) GROUP BY verdict" }],
+      "options": { "reduceOptions": { "values": true, "calcs": ["lastNotNull"], "fields": "/rencontres/" }, "pieType": "donut",
+        "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "id": 21, "type": "geomap", "title": "Où les navires se retrouvent en mer",
+      "gridPos": { "x": 4, "y": 59, "w": 9, "h": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT name_a || ' + ' || name_b AS navires, verdict, round((extract(epoch FROM end_ts - start_ts) / 60)::numeric) AS minutes, CASE WHEN verdict = 'transbordement_sombre' THEN 3 WHEN verdict = 'transbordement_suspect' THEN 2 WHEN verdict = 'rencontre_breve' THEN 1 ELSE 0 END AS niveau, lat, lon FROM encounters WHERE $__timeFilter(start_ts)" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [
+        { "color": "#64748B", "value": null }, { "color": "#F59E0B", "value": 1 }, { "color": "#DC2626", "value": 2 }, { "color": "#7C3AED", "value": 3 } ] } } },
+      "options": {
+        "view": { "id": "coords", "lat": 59.95, "lon": 26.4, "zoom": 7 },
+        "basemap": { "type": "osm-standard", "name": "OpenStreetMap" },
+        "layers": [{ "type": "markers", "name": "Rencontres", "location": { "mode": "coords", "latitude": "lat", "longitude": "lon" },
+          "config": { "showLegend": false, "style": { "size": { "fixed": 12 }, "color": { "field": "niveau", "fixed": "#DC2626" },
+            "opacity": 0.9, "symbol": { "mode": "fixed", "fixed": "img/icons/marker/square.svg" } } }, "tooltip": true }],
+        "tooltip": { "mode": "details" }, "controls": { "showZoom": true, "mouseWheelZoom": true }
+      }
+    },
+    {
+      "id": 22, "type": "table", "title": "Rencontres en mer (suspectes en premier)",
+      "gridPos": { "x": 13, "y": 59, "w": 11, "h": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT start_ts AS debut, verdict, status AS statut, round((extract(epoch FROM end_ts - start_ts) / 60)::numeric) AS minutes, name_a AS navire_a, name_b AS navire_b, coalesce(category_a, '?') || ' / ' || coalesce(category_b, '?') AS categories, flag_a || ' / ' || flag_b AS pavillons, round((min_dist_nm * 1852)::numeric) AS distance_min_m, round(dist_port_nm::numeric, 1) AS port_nm FROM encounters WHERE $__timeFilter(start_ts) ORDER BY verdict IN ('transbordement_sombre', 'transbordement_suspect') DESC, start_ts DESC LIMIT 100" }],
+      "fieldConfig": { "defaults": {}, "overrides": [{ "matcher": { "id": "byName", "options": "verdict" },
+        "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-text" } },
+          { "id": "mappings", "value": [{ "type": "value", "options": {
+            "transbordement_sombre": { "color": "purple", "index": 0 }, "transbordement_suspect": { "color": "red", "index": 1 },
+            "rencontre_breve": { "color": "orange", "index": 2 }, "peche_en_paire": { "color": "text", "index": 3 }, "navire_de_service": { "color": "text", "index": 4 }, "navires_voisins": { "color": "text", "index": 5 } } }] }] }] }
+    },
+    {
+      "id": 23, "type": "stat", "title": "Positions impossibles et trajectoires anormales (période)",
+      "description": "Navires distincts. Position impossible : il aurait fallu dépasser 60 nœuds. Trajectoire anormale : au moins deux fenêtres de 30 min jugées rares par l'Isolation Forest. Un signal à vérifier, pas une preuve.",
+      "gridPos": { "x": 0, "y": 72, "w": 4, "h": 6 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(DISTINCT mmsi) FILTER (WHERE kind = 'saut') AS positions_impossibles, count(DISTINCT mmsi) FILTER (WHERE verdict = 'trajectoire_anormale') AS trajectoires FROM anomalies WHERE $__timeFilter(end_ts)" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } } }
+    },
+    {
+      "id": 24, "type": "piechart", "title": "Anomalies par verdict",
+      "description": "brouillage_gps_probable : au moins 3 navires sautent ensemble dans la même région. mmsi_partage : la position alterne entre deux pistes. positions_incoherentes : un seul navire, plusieurs sauts sans piste stable.",
+      "gridPos": { "x": 0, "y": 78, "w": 4, "h": 7 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT verdict, count(*) AS anomalies FROM anomalies WHERE $__timeFilter(end_ts) GROUP BY verdict" }],
+      "options": { "reduceOptions": { "values": true, "calcs": ["lastNotNull"], "fields": "/anomalies/" }, "pieType": "donut",
+        "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "id": 25, "type": "geomap", "title": "Où les positions deviennent impossibles ou les trajectoires anormales",
+      "gridPos": { "x": 4, "y": 72, "w": 9, "h": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT mmsi, ship_name AS nom, verdict, reason AS motif, events AS evenements, CASE verdict WHEN 'mmsi_partage' THEN 3 WHEN 'saut_position' THEN 2 WHEN 'positions_incoherentes' THEN 2 WHEN 'brouillage_gps_probable' THEN 1 WHEN 'trajectoire_anormale' THEN 1 ELSE 0 END AS niveau, lat, lon FROM anomalies WHERE $__timeFilter(end_ts)" }],
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [
+        { "color": "#64748B", "value": null }, { "color": "#F59E0B", "value": 1 }, { "color": "#DC2626", "value": 2 }, { "color": "#7C3AED", "value": 3 } ] } } },
+      "options": {
+        "view": { "id": "coords", "lat": 59.95, "lon": 26.4, "zoom": 7 },
+        "basemap": { "type": "osm-standard", "name": "OpenStreetMap" },
+        "layers": [{ "type": "markers", "name": "Anomalies", "location": { "mode": "coords", "latitude": "lat", "longitude": "lon" },
+          "config": { "showLegend": false, "style": { "size": { "fixed": 11 }, "color": { "field": "niveau", "fixed": "#DC2626" },
+            "opacity": 0.9, "symbol": { "mode": "fixed", "fixed": "img/icons/marker/star.svg" } } }, "tooltip": true }],
+        "tooltip": { "mode": "details" }, "controls": { "showZoom": true, "mouseWheelZoom": true }
+      }
+    },
+    {
+      "id": 26, "type": "table", "title": "Positions impossibles et trajectoires anormales",
+      "gridPos": { "x": 13, "y": 72, "w": 11, "h": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "timescaledb" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT start_ts AS debut, a.mmsi, coalesce(a.ship_name, v.name) AS nom, v.category AS categorie, verdict, events AS evenements, round((extract(epoch FROM end_ts - start_ts) / 60)::numeric) AS minutes, round(max_distance_nm::numeric, 1) AS saut_max_nm, reason AS motif, round(max_score::numeric, 3) AS score, a.source FROM anomalies a LEFT JOIN vessels v ON v.mmsi = a.mmsi WHERE $__timeFilter(end_ts) ORDER BY verdict = 'a_surveiller', end_ts DESC LIMIT 100" }],
+      "fieldConfig": { "defaults": {}, "overrides": [{ "matcher": { "id": "byName", "options": "verdict" },
+        "properties": [{ "id": "custom.cellOptions", "value": { "type": "color-text" } },
+          { "id": "mappings", "value": [{ "type": "value", "options": {
+            "mmsi_partage": { "color": "purple", "index": 0 }, "saut_position": { "color": "red", "index": 1 },
+            "positions_incoherentes": { "color": "red", "index": 2 }, "brouillage_gps_probable": { "color": "orange", "index": 3 },
+            "trajectoire_anormale": { "color": "orange", "index": 4 }, "point_aberrant": { "color": "text", "index": 5 },
+            "a_surveiller": { "color": "text", "index": 6 } } }] }] }] }
+    },
+    {
+      "id": 27, "type": "text", "title": "",
+      "gridPos": { "x": 0, "y": 85, "w": 24, "h": 2 },
+      "options": { "mode": "markdown", "content": "Données AIS réelles : Source: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/), license [CC 4.0 BY](https://creativecommons.org/licenses/by/4.0/). Données filtrées et enrichies par ce projet. Les verdicts sont des signaux statistiques, pas des accusations." }
+    }
+  ]
+}
