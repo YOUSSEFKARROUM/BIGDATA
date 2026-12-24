@@ -1,7 +1,7 @@
 # Dark Fleet, golfe de Finlande
 
 Projet du module Big Data (TP 8), ENSA Béni Mellal, 5e année, décembre 2026.
-Réalisé par Youssef Ait Karroum et Chafiq Boulghallat. Encadrante : Imane Chakour.
+Réalisé par Youssef Ait Karroum, Chafiq Boulghallat et Saad-eddine El Jarida. Encadrante : Imane Chakour.
 
 Détection temps réel des navires « sombres » (balise AIS coupée, rencontres en mer, trajectoires anormales)
 dans le golfe de Finlande, sur le trafic AIS réel. Kafka + Spark Structured Streaming + TimescaleDB + carte web.
