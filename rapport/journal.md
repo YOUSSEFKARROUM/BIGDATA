@@ -294,4 +294,4 @@ Tests : 30 pour l'API, 17 pour la page.
 **Rapport** : PDF construit par `rapport/source/build_report.py`, dans l'identité du tableau de bord.
 **Vidéo** : 13 min, vraie application filmée pendant l'usage, voix de synthèse Windows (hors ligne), sous-titres.
 
-**À lire avec prudence** : les chiffres du rapport sont ceux du 22 décembre à 22 h 54 UTC ; la carte, elle, continue d'avancer. La répartition du travail reste à compléter.
+**À lire avec prudence** : les chiffres du rapport sont ceux du 22 décembre à 22 h 54 UTC ; la carte, elle, continue d'avancer.
