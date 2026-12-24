@@ -33,6 +33,8 @@ simulateur (source=sim) ─────────────────┘  
 
 ## Démarrage
 
+Prérequis : Docker Desktop, une connexion Internet, et de préférence 16 Go de mémoire (la machine utilisée pour le projet).
+
 1. Copier `.env.example` en `.env`, puis y choisir trois mots de passe locaux. Le flux réel ne demande aucune clé.
    ```powershell
    Copy-Item .env.example .env
